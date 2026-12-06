@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Compute API — Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --panel-border: #262b38;
+    --text: #e6e8ee;
+    --muted: #8b90a0;
+    --accent: #5b8def;
+    --green: #3ecf8e;
+    --amber: #e0a73c;
+    --red: #e05c5c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  header h1 {
+    font-size: 18px;
+    margin: 0;
+    letter-spacing: 0.5px;
+  }
+  header h1 span { color: var(--accent); }
+  .key-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .key-box input {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    width: 220px;
+  }
+  main { padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .stat-card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-card .value { font-size: 28px; font-weight: 600; margin-top: 4px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .panel-header h2 { font-size: 14px; margin: 0; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { opacity: 0.9; }
+  button.secondary { background: var(--panel-border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 18px; border-bottom: 1px solid var(--panel-border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; }
+  tr:last-child td { border-bottom: none; }
+  .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge.running { background: rgba(62,207,142,0.15); color: var(--green); }
+  .badge.provisioning { background: rgba(224,167,60,0.15); color: var(--amber); }
+  .badge.stopped { background: rgba(139,144,160,0.15); color: var(--muted); }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .error-banner {
+    background: rgba(224,92,92,0.12);
+    border: 1px solid var(--red);
+    color: var(--red);
+    padding: 10px 16px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    display: none;
+  }
+  .modal-backdrop {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.5);
+    align-items: center; justify-content: center;
+  }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 20px;
+    width: 320px;
+  }
+  .modal h3 { margin-top: 0; font-size: 15px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal input, .modal select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 8px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Compute<span>API</span> Dashboard</h1>
+  <div class="key-box">
+    <input id="apiKeyInput" type="password" placeholder="X-API-Key" />
+    <button class="secondary" onclick="saveKeyAndReload()">Save key</button>
+  </div>
+</header>
+
+<main>
+  <div id="errorBanner" class="error-banner"></div>
+
+  <div class="stats">
+    <div class="stat-card"><div class="label">Total Instances</div><div class="value" id="statTotal">—</div></div>
+    <div class="stat-card"><div class="label">Running</div><div class="value" id="statRunning">—</div></div>
+    <div class="stat-card"><div class="label">Provisioning</div><div class="value" id="statProvisioning">—</div></div>
+    <div class="stat-card"><div class="label">Regions in use</div><div class="value" id="statRegions">—</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Instances</h2>
+      <button onclick="openModal()">+ Create instance</button>
+    </div>
+    <div id="tableWrap">
+      <table>
+        <thead>
+          <tr><th>Label</th><th>Region</th><th>Plan</th><th>Status</th><th>IP address</th><th></th></tr>
+        </thead>
+        <tbody id="instanceRows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal">
+    <h3>Create instance</h3>
+    <label>Label</label>
+    <input id="newLabel" placeholder="web-1" />
+    <label>Region</label>
+    <select id="newRegion">
+      <option value="ap-south-1">ap-south-1</option>
+      <option value="us-east-1">us-east-1</option>
+      <option value="eu-west-1">eu-west-1</option>
+    </select>
+    <label>Plan</label>
+    <select id="newPlan">
+      <option value="nanode-1gb">nanode-1gb</option>
+      <option value="linode-2gb">linode-2gb</option>
+      <option value="linode-4gb">linode-4gb</option>
+    </select>
+    <div class="modal-actions">
+      <button class="secondary" onclick="closeModal()">Cancel</button>
+      <button onclick="createInstance()">Create</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = ""; // same origin: dashboard is served by the API itself
+
+function getKey() {
+  return localStorage.getItem("computeApiKey") || "";
+}
+
+function saveKeyAndReload() {
+  const val = document.getElementById("apiKeyInput").value.trim();
+  if (val) localStorage.setItem("computeApiKey", val);
+  loadInstances();
+}
+
+function showError(msg) {
+  const el = document.getElementById("errorBanner");
+  el.textContent = msg;
+  el.style.display = msg ? "block" : "none";
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = Object.assign({}, options.headers, { "X-API-Key": getKey() });
+  const resp = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+  if (!resp.ok) {
+    let detail = resp.statusText;
+    try { detail = (await resp.json()).detail || detail; } catch (e) {}
+    throw new Error(`${resp.status}: ${detail}`);
+  }
+  if (resp.status === 204) return null;
+  return resp.json();
+}
+
+function badgeClass(status) {
+  if (status === "running") return "running";
+  if (status === "provisioning") return "provisioning";
+  return "stopped";
+}
+
+async function loadInstances() {
+  showError("");
+  const key = getKey();
+  document.getElementById("apiKeyInput").value = key;
+  if (!key) {
+    showError("Enter your API key above (the same value as the API_KEY environment variable) to load data.");
+    renderInstances([]);
+    return;
+  }
+  try {
+    const instances = await apiFetch("/instances");
+    renderInstances(instances);
+  } catch (e) {
+    showError("Could not load instances — " + e.message);
+    renderInstances([]);
+  }
+}
+
+function renderInstances(instances) {
+  const tbody = document.getElementById("instanceRows");
+  tbody.innerHTML = "";
+  if (instances.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">No instances yet. Click "Create instance" to add one.</td></tr>`;
+  }
+  instances.forEach(inst => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${inst.label}</td>
+      <td>${inst.region}</td>
+      <td>${inst.plan}</td>
+      <td><span class="badge ${badgeClass(inst.status)}">${inst.status}</span></td>
+      <td>${inst.ip_address || "—"}</td>
+      <td><button class="secondary" onclick="deleteInstance('${inst.id}')">Delete</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById("statTotal").textContent = instances.length;
+  document.getElementById("statRunning").textContent = instances.filter(i => i.status === "running").length;
+  document.getElementById("statProvisioning").textContent = instances.filter(i => i.status === "provisioning").length;
+  document.getElementById("statRegions").textContent = new Set(instances.map(i => i.region)).size;
+}
+
+async function deleteInstance(id) {
+  try {
+    await apiFetch(`/instances/${id}`, { method: "DELETE" });
+    loadInstances();
+  } catch (e) {
+    showError("Delete failed — " + e.message);
+  }
+}
+
+function openModal() { document.getElementById("modalBackdrop").style.display = "flex"; }
+function closeModal() { document.getElementById("modalBackdrop").style.display = "none"; }
+
+async function createInstance() {
+  const label = document.getElementById("newLabel").value.trim();
+  const region = document.getElementById("newRegion").value;
+  const plan = document.getElementById("newPlan").value;
+  if (!label) { showError("Label is required."); return; }
+  try {
+    await apiFetch("/instances", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, region, plan }),
+    });
+    closeModal();
+    document.getElementById("newLabel").value = "";
+    loadInstances();
+  } catch (e) {
+    showError("Create failed — " + e.message);
+  }
+}
+
+loadInstances();
+</script>
+
+</body>
+</html>

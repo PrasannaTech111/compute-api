@@ -1,0 +1,20 @@
+// Entity diagram for the Compute API's database schema.
+// Render with: dot -Tpng schema.dot -o schema.png
+digraph schema {
+    rankdir=LR;
+    node [shape=plaintext, fontname="Helvetica"];
+
+    instances [label=<
+        <table border="1" cellborder="0" cellspacing="0" cellpadding="4">
+            <tr><td bgcolor="#1f6feb" colspan="2"><font color="white"><b>instances</b></font></td></tr>
+            <tr><td align="left">🔑 id</td><td align="left">string (UUID)</td></tr>
+            <tr><td align="left">label</td><td align="left">string</td></tr>
+            <tr><td align="left">region</td><td align="left">string</td></tr>
+            <tr><td align="left">plan</td><td align="left">string</td></tr>
+            <tr><td align="left">status</td><td align="left">enum (provisioning, running, stopped, deleted)</td></tr>
+            <tr><td align="left">ip_address</td><td align="left">string, nullable</td></tr>
+            <tr><td align="left">created_at</td><td align="left">datetime</td></tr>
+            <tr><td align="left">updated_at</td><td align="left">datetime</td></tr>
+        </table>
+    >];
+}
