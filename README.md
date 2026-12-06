@@ -17,9 +17,10 @@ validation, a relational data model, and a containerized, CI-tested deployment.
 - **SQLAlchemy** (ORM) + **Postgres** in Docker / **SQLite** for local/dev runs
 - **Pydantic** — request/response validation
 - **API-key authentication** — all `/instances` endpoints require an `X-API-Key` header
+- **Rate limiting (Token Bucket algorithm)** — per-client request limiting on `/instances` and `/health`
 - **Docker + docker-compose** — containerized app + database
 - **GitHub Actions** — CI (tests + Docker build) on every push/PR
-- **pytest** — test suite covering create/list/get/update/delete, validation errors, and auth (missing/invalid key)
+- **pytest** — test suite covering create/list/get/update/delete, validation errors, auth (missing/invalid key), and rate limiting
 
 ## API
 
@@ -53,6 +54,27 @@ Every `/instances` endpoint requires an `X-API-Key` header. `/health` is public
 The expected key comes from the `API_KEY` environment variable. For local runs
 without setting it, a dev-only default (`dev-only-insecure-key`) is used —
 **never rely on that default outside local development.**
+
+## Rate limiting
+
+Every request to `/instances*` and `/health` is checked against a **Token
+Bucket** rate limiter (one bucket per client, keyed by API key, falling back
+to IP address). Each client gets a burst capacity of `RATE_LIMIT_CAPACITY`
+requests (default 20), refilling continuously at `RATE_LIMIT_REFILL_PER_SEC`
+requests/second (default 5). Requests beyond that get a `429 Too Many
+Requests` response with a `Retry-After` header.
+
+Token Bucket was chosen over a simple fixed-window counter because it has no
+"reset edge" a client can exploit to burst 2x the limit right at a window
+boundary — it smooths bursts while still enforcing a true sustained-rate cap.
+See `app/rate_limiter.py` for the implementation and `tests/test_rate_limiter.py`
+for the tests (including a live HTTP-level test confirming real `429`s).
+
+Tune it per environment with env vars:
+```bash
+export RATE_LIMIT_CAPACITY=50
+export RATE_LIMIT_REFILL_PER_SEC=10
+```
 
 ## Running locally (SQLite, no Docker needed)
 
@@ -93,7 +115,6 @@ curl http://localhost:8000/instances -H "X-API-Key: dev-only-insecure-key"
 
 ## Possible next steps
 
-- Auth (API keys / JWT)
 - Pagination + filtering on `GET /instances`
 - Background job queue for "real" provisioning delay instead of instant completion
-- Rate limiting
+- Per-endpoint rate limits (stricter on `POST /instances` than on reads)

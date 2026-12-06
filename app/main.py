@@ -20,23 +20,49 @@ import random
 import string
 from typing import List
 
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, Request, status
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from . import models, schemas
 from .database import engine, get_db, Base
 from .auth import require_api_key
+from .rate_limiter import RateLimiter
 
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Compute API",
     description="A minimal virtual-instance management API (create/list/get/update/delete). "
-    "All /instances endpoints require an 'X-API-Key' header.",
+    "All /instances endpoints require an 'X-API-Key' header and are rate-limited per client.",
     version="0.1.0",
 )
+
+# Rate limiting: Token Bucket algorithm, one bucket per client (keyed by
+# API key when present, otherwise by IP address). Defaults to 20 requests
+# burst capacity, refilling at 5 requests/second sustained — generous enough
+# for normal dashboard use, but enough to stop a client hammering the API.
+RATE_LIMIT_CAPACITY = float(os.getenv("RATE_LIMIT_CAPACITY", "20"))
+RATE_LIMIT_REFILL_PER_SEC = float(os.getenv("RATE_LIMIT_REFILL_PER_SEC", "5"))
+rate_limiter = RateLimiter(capacity=RATE_LIMIT_CAPACITY, refill_rate=RATE_LIMIT_REFILL_PER_SEC)
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    # Don't rate-limit the dashboard's own static assets or docs, only the
+    # actual API surface — that's what a client could hammer.
+    if request.url.path.startswith("/instances") or request.url.path == "/health":
+        client_key = request.headers.get("X-API-Key") or (
+            request.client.host if request.client else "unknown"
+        )
+        if not rate_limiter.allow(client_key):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Please slow down and try again shortly."},
+                headers={"Retry-After": "1"},
+            )
+    return await call_next(request)
 
 # A small dashboard (static HTML/JS, no build step) that calls this same API.
 # Served at / so it's the first thing you see when you open the app;
